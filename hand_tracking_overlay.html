@@ -3,25 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Hand Grab Overlay</title>
+<title>Hand Grab Overlay HTTP</title>
 
 <!-- Three.js -->
 <script src="https://cdn.jsdelivr.net/npm/three@0.150.1/build/three.min.js"></script>
 
 <!-- MediaPipe Hands -->
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/hands.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
 
 <style>
 body { margin:0; overflow:hidden; background:black; }
-canvas { display:block; }
+canvas { display:block; position:absolute; top:0; left:0; }
 #info { position:absolute; top:10px; left:10px; color:white; z-index:10; font-family:sans-serif; }
 </style>
 </head>
 <body>
 
 <div id="info">Pinch thumb + index to grab cube</div>
-<video id="video" playsinline style="display:none;"></video>
+
+<!-- Video element for MediaPipe (must be visible for camera to work) -->
+<video id="video" playsinline autoplay muted
+       style="width:1px; height:1px; position:absolute; top:0; left:0;"></video>
+
 <canvas id="canvas"></canvas>
 
 <script>
@@ -29,22 +33,23 @@ const video = document.getElementById("video");
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 
-function resize() {
+// Resize canvas to window
+function resizeCanvas() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
 }
-resize();
-window.addEventListener("resize", resize);
+resizeCanvas();
+window.addEventListener("resize", resizeCanvas);
 
-// THREE.JS setup
+// Three.js scene
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera();
-const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha:true });
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.01, 10);
+const renderer = new THREE.WebGLRenderer({canvas:canvas, alpha:true});
 renderer.setSize(window.innerWidth, window.innerHeight);
 
 // Cube
 const geometry = new THREE.BoxGeometry(0.15,0.15,0.15);
-const material = new THREE.MeshStandardMaterial({ color:0x00ff00 });
+const material = new THREE.MeshStandardMaterial({color:0x00ff00});
 const cube = new THREE.Mesh(geometry, material);
 cube.position.set(0,0,-0.5);
 scene.add(cube);
@@ -54,7 +59,9 @@ const light = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
 scene.add(light);
 
 // MediaPipe Hands
-const hands = new Hands({locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/${f}`});
+const hands = new Hands({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+});
 hands.setOptions({
     maxNumHands:1,
     modelComplexity:0,
@@ -62,10 +69,12 @@ hands.setOptions({
     minTrackingConfidence:0.5
 });
 
+// Process hand landmarks
 hands.onResults(results => {
-    // Draw camera
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(results.image, 0,0,canvas.width,canvas.height);
+    if(!results.image) return;
+
+    // Draw camera feed on canvas
+    ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
 
     if(!results.multiHandLandmarks) return;
 
@@ -82,22 +91,22 @@ hands.onResults(results => {
     if(grabbed){
         cube.position.x = (index.x - 0.5);
         cube.position.y = -(index.y - 0.5);
-        cube.position.z = -0.5; // fixed depth
+        cube.position.z = -0.5;
     }
 });
 
-// Camera setup
-const cam = new Camera(video, {
+// MediaPipe Camera setup
+const mpCamera = new Camera(video, {
     onFrame: async () => { await hands.send({image:video}); },
-    width:640,
-    height:480,
-    facingMode:{exact:"environment"}
+    width: 640,
+    height: 480,
+    facingMode: "environment" // rear camera
 });
-cam.start();
+mpCamera.start();
 
-// Render loop
+// Three.js render loop
 function animate(){
-    renderer.render(scene,camera);
+    renderer.render(scene, camera);
     requestAnimationFrame(animate);
 }
 animate();
